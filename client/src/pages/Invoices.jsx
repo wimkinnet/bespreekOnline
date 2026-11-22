@@ -42,10 +42,17 @@ export default function Invoices() {
   async function createInvoice(invoice) {
     const { client, entries, totalInclVat } = invoice;
     const brand = brands[client._id] || 'bespreek';
+    // The client's reference goes on the invoice; Cancel stops, an empty answer means none
+    const reference = window.prompt(
+      `Reference for the invoice to ${client.name}, such as a purchase order number (bestelbon) or a proposal number. Leave empty for none.`,
+      ''
+    );
+    if (reference === null) return;
     const ok = window.confirm(
       `Create the invoice to ${client.name}?\n\n` +
         `${entries} time log${entries === 1 ? '' : 's'}, ${formatEUR(totalInclVat)} incl. VAT\n` +
-        `PDF as: ${brand === 'catalista' ? 'Catalista' : 'bespreek'}\n\n` +
+        `PDF as: ${brand === 'catalista' ? 'Catalista' : 'bespreek'}\n` +
+        `Reference: ${reference.trim() || 'none'}\n\n` +
         'It gets the next invoice number and is stored under Documents & invoices of this client. These logs become invoiced. The app cannot undo this.\n\n' +
         'The app does not send anything: you mail the PDF yourself.'
     );
@@ -53,7 +60,7 @@ export default function Invoices() {
     setIssuing(client._id);
     setError('');
     try {
-      const { data } = await api.post(`/invoices/${client._id}/create`, { brand, entries });
+      const { data } = await api.post(`/invoices/${client._id}/create`, { brand, entries, reference });
       await saveFile(`/documents/${data.document._id}/download`, data.document.originalName);
       alert(
         `Invoice ${data.invoiceNumber} created and downloaded.\n` +
@@ -259,6 +266,7 @@ export default function Invoices() {
                 <tr key={i._id}>
                   <td>
                     <strong>{i.invoiceNumber}</strong>
+                    {i.reference && <div className="muted">Ref. {i.reference}</div>}
                   </td>
                   <td>{formatDate(i.createdAt)}</td>
                   <td>{i.client?.name}</td>

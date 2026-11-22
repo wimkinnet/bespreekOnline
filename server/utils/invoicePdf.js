@@ -59,6 +59,7 @@ function renderInvoicePdf(invoice, stream) {
   doc.font('Helvetica').fontSize(10.5).fillColor(SOFT).text(`Factuurdatum ${day(invoice.date)}`);
   const dueDate = new Date(new Date(invoice.date).getTime() + PAYMENT_TERM_DAYS * 24 * 60 * 60 * 1000);
   doc.text(`Vervaldatum ${day(dueDate)}`);
+  if (invoice.reference) doc.text(`Uw referentie: ${invoice.reference}`);
   if (!invoice.number) doc.text('Nog geen factuur: het nummer volgt bij het aanmaken.');
 
   // Parties

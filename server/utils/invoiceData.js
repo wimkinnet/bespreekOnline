@@ -61,7 +61,7 @@ async function openInvoices(filter = {}) {
 }
 
 // Everything the PDF shows besides the invoice itself. Refuses a country that does not fit the client's VAT treatment.
-async function pdfDetails(invoice, { brand, number, date }) {
+async function pdfDetails(invoice, { brand, number, date, reference }) {
   const { client } = invoice;
   const country = onfact.invoiceCountry(client);
   const setting = await Setting.findOne({ key: 'company' });
@@ -72,10 +72,16 @@ async function pdfDetails(invoice, { brand, number, date }) {
     company: setting?.toObject().company || {},
     number,
     date,
+    reference,
     address: onfact.billingAddress(client) || {},
     contactName: client.billing?.contactName || client.contactName,
     vatNote: client.vatExempt ? onfact.reverseChargeNote(country) : null,
   };
+}
+
+// The client's reference for an invoice (a purchase order number, a proposal number), or none
+function cleanReference(value) {
+  return String(value || '').trim().slice(0, 100) || undefined;
 }
 
 // Today in Belgium, which is the invoice date and decides the year of the number
@@ -91,4 +97,4 @@ async function nextInvoiceNumber(year) {
   return { key, sequence, number: `${year.slice(-2)}${String(sequence).padStart(4, '0')}` };
 }
 
-module.exports = { buildInvoice, invoiceTotals, openInvoices, pdfDetails, belgianDate, nextInvoiceNumber, VAT_RATE };
+module.exports = { buildInvoice, invoiceTotals, openInvoices, pdfDetails, belgianDate, nextInvoiceNumber, cleanReference, VAT_RATE };

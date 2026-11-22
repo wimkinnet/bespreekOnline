@@ -6,7 +6,7 @@ const Document = require('../models/Document');
 const Setting = require('../models/Setting');
 const { protect, requireRole } = require('../middleware/auth');
 const onfact = require('../utils/onfact');
-const { invoiceTotals, openInvoices, pdfDetails, belgianDate, nextInvoiceNumber } = require('../utils/invoiceData');
+const { invoiceTotals, openInvoices, pdfDetails, belgianDate, nextInvoiceNumber, cleanReference } = require('../utils/invoiceData');
 const { renderInvoicePdf, renderInvoiceBuffer, PAYMENT_TERM_DAYS } = require('../utils/invoicePdf');
 
 router.use(protect, requireRole('admin'));
@@ -56,6 +56,7 @@ router.get('/created', async (req, res) => {
         _id: d._id,
         invoiceNumber: d.invoiceNumber,
         originalName: d.originalName,
+        reference: d.reference,
         createdAt: d.createdAt,
         dueDate: dueDate(d.createdAt),
         paidAt: d.paidAt,
@@ -127,7 +128,8 @@ router.post('/:clientId/create', async (req, res) => {
 
     issued = await nextInvoiceNumber(year);
     const { number } = issued;
-    const pdf = await renderInvoiceBuffer(await pdfDetails(invoice, { brand: req.body.brand, number, date }));
+    const reference = cleanReference(req.body.reference);
+    const pdf = await renderInvoiceBuffer(await pdfDetails(invoice, { brand: req.body.brand, number, date, reference }));
     storedDocument = await Document.create({
       client: client._id,
       category: 'bill',
@@ -138,6 +140,7 @@ router.post('/:clientId/create', async (req, res) => {
       uploadedBy: req.user._id,
       notes: `Invoice date ${iso}`,
       invoiceNumber: number,
+      reference,
       pdf,
     });
 

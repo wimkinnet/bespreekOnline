@@ -641,16 +641,23 @@ export default function Proposals() {
 
   // For work that was already invoiced in detail: an invoice with one line referring to this proposal
   async function invoiceProposal(p) {
+    // The client's reference goes on the invoice; it starts as the proposal number
+    const reference = window.prompt(
+      `Reference for the invoice to ${p.client?.name}, such as a purchase order number (bestelbon). Leave empty for none.`,
+      `Offerte ${p.number}`
+    );
+    if (reference === null) return;
     const ok = window.confirm(
       `Create an invoice for proposal ${p.number} to ${p.client?.name}?\n\n` +
-        `One line: "Prestaties zoals beschreven in offerte ${p.number}", ${formatEUR(p.budget.amount)} excl. VAT.\n\n` +
+        `One line: "Prestaties zoals beschreven in offerte ${p.number}", ${formatEUR(p.budget.amount)} excl. VAT.\n` +
+        `Reference: ${reference.trim() || 'none'}\n\n` +
         'It gets the next invoice number and is stored with the client. Time logs are not changed. The app cannot undo this.'
     );
     if (!ok) return;
     setError('');
     setMessage('');
     try {
-      const { data } = await api.post(`/proposals/${p._id}/invoice`);
+      const { data } = await api.post(`/proposals/${p._id}/invoice`, { reference });
       const res = await api.get(`/documents/${data.document._id}/download`, { responseType: 'blob' });
       const url = URL.createObjectURL(res.data);
       const link = document.createElement('a');

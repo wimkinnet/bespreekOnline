@@ -11,7 +11,7 @@ const TimeEntry = require('../models/TimeEntry');
 const { protect, requireRole } = require('../middleware/auth');
 const { renderProposalPdf, renderProposalBuffer } = require('../utils/proposalPdf');
 const { renderInvoiceBuffer } = require('../utils/invoicePdf');
-const { pdfDetails, belgianDate, nextInvoiceNumber, VAT_RATE } = require('../utils/invoiceData');
+const { pdfDetails, belgianDate, nextInvoiceNumber, cleanReference, VAT_RATE } = require('../utils/invoiceData');
 const onfact = require('../utils/onfact');
 
 router.use(protect, requireRole('admin'));
@@ -266,7 +266,8 @@ router.post('/:id/invoice', async (req, res) => {
 
     issued = await nextInvoiceNumber(year);
     const { number } = issued;
-    const pdf = await renderInvoiceBuffer(await pdfDetails(invoice, { brand: proposal.brand, number, date }));
+    const reference = cleanReference(req.body.reference);
+    const pdf = await renderInvoiceBuffer(await pdfDetails(invoice, { brand: proposal.brand, number, date, reference }));
     storedDocument = await Document.create({
       client: client._id,
       category: 'bill',
@@ -281,6 +282,7 @@ router.post('/:id/invoice', async (req, res) => {
       totalExclVat,
       vatAmount,
       proposal: proposal._id,
+      reference,
     });
     proposal.invoiceNumber = number;
     await proposal.save();

@@ -19,6 +19,7 @@ const documentSchema = new mongoose.Schema(
     totalExclVat: { type: Number },
     vatAmount: { type: Number },
     proposal: { type: mongoose.Schema.Types.ObjectId, ref: 'Proposal' },
+    reference: { type: String, trim: true }, // the client's reference on an invoice, e.g. a purchase order number
   },
   { timestamps: true }
 );
