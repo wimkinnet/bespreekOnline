@@ -2,7 +2,8 @@ const path = require('path');
 const { PassThrough } = require('stream');
 const PDFDocument = require('pdfkit');
 
-// Renders the invoice of one client, in Dutch, as an A4 PDF. Without a number it is a concept.
+// Renders the invoice of one client, in Dutch, as an A4 PDF. Without a number it is a concept. With `credit`
+// ({ invoiceNumber, invoiceDate, reason, paid }) it is a credit note that cancels that invoice in full.
 
 const INK = '#14302f';
 const SOFT = '#4a5e5d';
@@ -46,7 +47,8 @@ function addressLines(address) {
 }
 
 function renderInvoicePdf(invoice, stream) {
-  const title = invoice.number ? `Factuur ${invoice.number}` : 'Factuur (concept)';
+  const { credit } = invoice;
+  const title = credit ? `Creditnota ${invoice.number}` : invoice.number ? `Factuur ${invoice.number}` : 'Factuur (concept)';
   const doc = new PDFDocument({ size: 'A4', margin: 50, bufferPages: true, info: { Title: title } });
   doc.pipe(stream);
   const left = doc.page.margins.left;
@@ -56,9 +58,10 @@ function renderInvoicePdf(invoice, stream) {
   const brand = BRANDS[invoice.brand] || BRANDS.bespreek;
   doc.image(brand.logo, left + width - brand.size, 40, { fit: [brand.size, brand.size] });
   doc.fillColor(INK).font('Helvetica-Bold').fontSize(20).text(title, left, 50);
-  doc.font('Helvetica').fontSize(10.5).fillColor(SOFT).text(`Factuurdatum ${day(invoice.date)}`);
+  doc.font('Helvetica').fontSize(10.5).fillColor(SOFT).text(`${credit ? 'Datum' : 'Factuurdatum'} ${day(invoice.date)}`);
   const dueDate = new Date(new Date(invoice.date).getTime() + PAYMENT_TERM_DAYS * 24 * 60 * 60 * 1000);
-  doc.text(`Vervaldatum ${day(dueDate)}`);
+  if (credit) doc.text(`Betreft factuur ${credit.invoiceNumber} van ${day(credit.invoiceDate)}`);
+  else doc.text(`Vervaldatum ${day(dueDate)}`);
   if (invoice.reference) doc.text(`Uw referentie: ${invoice.reference}`);
   if (!invoice.number) doc.text('Nog geen factuur: het nummer volgt bij het aanmaken.');
 
@@ -90,6 +93,13 @@ function renderInvoicePdf(invoice, stream) {
     left + width / 2 + 10
   );
   y = Math.max(endA, endB) + 20;
+
+  if (credit) {
+    doc.font('Helvetica-Bold').fontSize(10).fillColor(INK).text('Reden', left, y, { width });
+    doc.font('Helvetica').fontSize(9.5).text(credit.reason, { width });
+    doc.text(`Deze creditnota crediteert factuur ${credit.invoiceNumber} volledig. De bedragen hieronder worden gecrediteerd.`, { width });
+    y = doc.y + 16;
+  }
 
   // Time per assignment
   const columns = (withConsultant) => [
@@ -184,16 +194,22 @@ function renderInvoicePdf(invoice, stream) {
   }
   doc.rect(totalsX, y, totalsW, 30).fill('#e0f4f4');
   doc.font('Helvetica-Bold').fontSize(11).fillColor(INK)
-    .text('Totaal incl. btw', totalsX + 10, y + 10)
+    .text(credit ? 'Te crediteren incl. btw' : 'Totaal incl. btw', totalsX + 10, y + 10)
     .text(eur(invoice.totalInclVat), totalsX + 10, y + 10, { width: totalsW - 20, align: 'right' });
   y += 46;
 
   // How to pay
-  const payment = [
-    `Te betalen binnen ${PAYMENT_TERM_DAYS} dagen, uiterlijk op ${day(dueDate)}`,
-    `Op rekening ${company.iban} op naam van ${company.name}`,
-    ...(invoice.number ? [`Met mededeling: Factuur ${invoice.number}`] : []),
-  ];
+  const payment = credit
+    ? [
+        credit.paid
+          ? `Het bedrag van factuur ${credit.invoiceNumber} wordt teruggestort of verrekend met een volgende factuur.`
+          : `Factuur ${credit.invoiceNumber} vervalt hiermee en hoeft niet betaald te worden.`,
+      ]
+    : [
+        `Te betalen binnen ${PAYMENT_TERM_DAYS} dagen, uiterlijk op ${day(dueDate)}`,
+        `Op rekening ${company.iban} op naam van ${company.name}`,
+        ...(invoice.number ? [`Met mededeling: Factuur ${invoice.number}`] : []),
+      ];
   doc.font('Helvetica-Bold').fontSize(9.5).fillColor(INK);
   for (const line of payment) {
     doc.text(line, left, y, { width });
@@ -201,8 +217,14 @@ function renderInvoicePdf(invoice, stream) {
   }
   y += 8;
 
-  if (invoice.vatNote) {
-    doc.font('Helvetica').fontSize(8.5).fillColor(SOFT).text(invoice.vatNote, left, y, { width });
+  // The mention Belgian VAT law asks on a credit note that corrects VAT
+  const notes = [
+    ...(credit && invoice.vatAmount > 0 ? ['Btw terug te storten aan de Staat in de mate waarin ze oorspronkelijk in aftrek werd gebracht.'] : []),
+    ...(invoice.vatNote ? [invoice.vatNote] : []),
+  ];
+  for (const note of notes) {
+    doc.font('Helvetica').fontSize(8.5).fillColor(SOFT).text(note, left, y, { width });
+    y = doc.y + 4;
   }
 
   // Page numbers

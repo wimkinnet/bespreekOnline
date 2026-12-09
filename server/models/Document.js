@@ -20,6 +20,12 @@ const documentSchema = new mongoose.Schema(
     vatAmount: { type: Number },
     proposal: { type: mongoose.Schema.Types.ObjectId, ref: 'Proposal' },
     reference: { type: String, trim: true }, // the client's reference on an invoice, e.g. a purchase order number
+    brand: { type: String, enum: ['bespreek', 'catalista'] }, // how a created invoice or credit note is presented
+    // A credit note cancels one invoice in full; its totals are stored negative
+    creditNoteNumber: { type: String },
+    creditsInvoice: { type: String }, // on the credit note: the invoice number it cancels
+    creditReason: { type: String, trim: true },
+    creditedBy: { type: String }, // on the invoice: the credit note that cancels it
   },
   { timestamps: true }
 );
@@ -27,5 +33,6 @@ const documentSchema = new mongoose.Schema(
 documentSchema.index({ client: 1 });
 documentSchema.index({ assignment: 1 });
 documentSchema.index({ invoiceNumber: 1 }, { unique: true, sparse: true });
+documentSchema.index({ creditNoteNumber: 1 }, { unique: true, sparse: true });
 
 module.exports = mongoose.model('Document', documentSchema);

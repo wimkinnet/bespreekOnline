@@ -136,21 +136,25 @@ export default function Invoices() {
   }
 
   function paymentStatus(invoice) {
+    if (invoice.creditNoteNumber) return { label: `Credits ${invoice.creditsInvoice}`, className: 'invoice-open' };
+    if (invoice.creditedBy) return { label: `Credited by ${invoice.creditedBy}`, className: 'invoice-open' };
     if (invoice.paidAt) return { label: `Paid ${formatDate(invoice.paidAt)}`, className: 'invoice-paid' };
     if (todayIso() > invoice.dueDate.slice(0, 10)) return { label: `Overdue since ${formatDate(invoice.dueDate)}`, className: 'invoice-overdue' };
     return { label: `Due ${formatDate(invoice.dueDate)}`, className: 'invoice-open' };
   }
 
-  const unpaid = created.filter((i) => !i.paidAt);
+  const unpaid = created.filter((i) => i.outstanding);
+  const numberOf = (i) => i.creditNoteNumber || i.invoiceNumber;
+  const kindOf = (i) => (i.creditNoteNumber ? 'Credit note' : 'Invoice');
   const overdue = unpaid.filter((i) => paymentStatus(i).className === 'invoice-overdue');
   const sumIncl = (list) => list.reduce((total, i) => total + i.totalInclVat, 0);
 
   async function previewCreated(invoice) {
     setError('');
     try {
-      await openPreview(`Invoice ${invoice.invoiceNumber} · ${invoice.client?.name}`, `/documents/${invoice._id}/download`, invoice.originalName);
+      await openPreview(`${kindOf(invoice)} ${numberOf(invoice)} · ${invoice.client?.name}`, `/documents/${invoice._id}/download`, invoice.originalName);
     } catch {
-      setError(`Could not show invoice ${invoice.invoiceNumber}.`);
+      setError(`Could not show ${kindOf(invoice).toLowerCase()} ${numberOf(invoice)}.`);
     }
   }
 
@@ -159,7 +163,40 @@ export default function Invoices() {
     try {
       await saveFile(`/documents/${invoice._id}/download`, invoice.originalName);
     } catch {
-      setError(`Could not download invoice ${invoice.invoiceNumber}.`);
+      setError(`Could not download ${kindOf(invoice).toLowerCase()} ${numberOf(invoice)}.`);
+    }
+  }
+
+  // A credit note cancels the whole invoice; its time logs become open again to be corrected and invoiced anew
+  async function creditInvoice(invoice) {
+    const reason = window.prompt(
+      `Reason for the credit note on invoice ${invoice.invoiceNumber} to ${invoice.client?.name}. It is printed on the credit note.`,
+      ''
+    );
+    if (reason === null) return;
+    if (!reason.trim()) return setError('Give the reason for the credit note.');
+    const ok = window.confirm(
+      `Create a credit note for invoice ${invoice.invoiceNumber}?\n\n` +
+        `It cancels the whole invoice: ${formatEUR(invoice.totalInclVat)} incl. VAT.\n` +
+        `Reason: ${reason.trim()}\n\n` +
+        'It gets the next credit note number and is stored with the invoices of this client. The time logs of the invoice ' +
+        'become open again, so you can correct them and create a new invoice. The app cannot undo this.'
+    );
+    if (!ok) return;
+    setError('');
+    try {
+      const { data } = await api.post(`/invoices/created/${invoice._id}/credit`, { reason: reason.trim() });
+      await saveFile(`/documents/${data.document._id}/download`, data.document.originalName);
+      alert(
+        `Credit note ${data.creditNoteNumber} created and downloaded.\n` +
+          (data.entriesReleased
+            ? `${data.entriesReleased} time log${data.entriesReleased === 1 ? ' is' : 's are'} open again to be invoiced.`
+            : 'The proposal can be invoiced again.')
+      );
+    } catch (err) {
+      setError(`Invoice ${invoice.invoiceNumber}: ${err.response?.data?.message || 'Could not create the credit note.'}`);
+    } finally {
+      await load();
     }
   }
 
@@ -234,7 +271,7 @@ export default function Invoices() {
         )}
       </div>
 
-      <h2 style={{ margin: '24px 0 4px' }}>Created invoices</h2>
+      <h2 style={{ margin: '24px 0 4px' }}>Created invoices and credit notes</h2>
       {created.length > 0 && (
         <p className="muted" style={{ marginBottom: 10 }}>
           Unpaid: {formatEUR(sumIncl(unpaid))} incl. VAT in {unpaid.length} invoice{unpaid.length === 1 ? '' : 's'}
@@ -265,7 +302,8 @@ export default function Invoices() {
               {created.map((i) => (
                 <tr key={i._id}>
                   <td>
-                    <strong>{i.invoiceNumber}</strong>
+                    <strong>{numberOf(i)}</strong>
+                    {i.creditNoteNumber && <div className="muted">Credit note</div>}
                     {i.reference && <div className="muted">Ref. {i.reference}</div>}
                   </td>
                   <td>{formatDate(i.createdAt)}</td>
@@ -279,13 +317,18 @@ export default function Invoices() {
                   </td>
                   <td style={{ textAlign: 'right' }}>
                     <div className="row-actions">
-                      {i.paidAt ? (
+                      {i.creditNoteNumber || i.creditedBy ? null : i.paidAt ? (
                         <button className="btn btn-sm" onClick={() => markUnpaid(i)}>
                           Mark unpaid
                         </button>
                       ) : (
                         <button className="btn btn-sm btn-primary" onClick={() => markPaid(i)}>
                           Mark paid
+                        </button>
+                      )}
+                      {i.invoiceNumber && !i.creditedBy && (
+                        <button className="btn btn-sm" onClick={() => creditInvoice(i)}>
+                          Credit note
                         </button>
                       )}
                       <button className="btn btn-sm" onClick={() => previewCreated(i)}>

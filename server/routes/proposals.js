@@ -283,6 +283,7 @@ router.post('/:id/invoice', async (req, res) => {
       vatAmount,
       proposal: proposal._id,
       reference,
+      brand: proposal.brand === 'catalista' ? 'catalista' : 'bespreek',
     });
     proposal.invoiceNumber = number;
     await proposal.save();

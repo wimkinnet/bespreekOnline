@@ -455,7 +455,7 @@ export default function ClientDetail() {
                           <button className="btn btn-sm" onClick={() => handleDownload(d)}>
                             Download
                           </button>
-                          {!d.invoiceNumber && (
+                          {!d.invoiceNumber && !d.creditNoteNumber && (
                             <button className="btn btn-sm btn-danger" onClick={() => handleDeleteDocument(d._id)}>
                               Delete
                             </button>

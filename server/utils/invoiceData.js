@@ -97,4 +97,21 @@ async function nextInvoiceNumber(year) {
   return { key, sequence, number: `${year.slice(-2)}${String(sequence).padStart(4, '0')}` };
 }
 
-module.exports = { buildInvoice, invoiceTotals, openInvoices, pdfDetails, belgianDate, nextInvoiceNumber, cleanReference, VAT_RATE };
+// C + YYNNNN: credit notes have a series of their own, also per year
+async function nextCreditNoteNumber(year) {
+  const key = `creditNoteSequence:${year}`;
+  const { sequence } = await Setting.findOneAndUpdate({ key }, { $inc: { sequence: 1 } }, { upsert: true, new: true });
+  return { key, sequence, number: `C${year.slice(-2)}${String(sequence).padStart(4, '0')}` };
+}
+
+module.exports = {
+  buildInvoice,
+  invoiceTotals,
+  openInvoices,
+  pdfDetails,
+  belgianDate,
+  nextInvoiceNumber,
+  nextCreditNoteNumber,
+  cleanReference,
+  VAT_RATE,
+};

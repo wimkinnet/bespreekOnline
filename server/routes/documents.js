@@ -106,8 +106,8 @@ router.delete('/:id', async (req, res) => {
     if (req.user.role !== 'admin' && !isUploader) {
       return res.status(403).json({ message: 'You can only delete files you uploaded.' });
     }
-    if (doc.invoiceNumber) {
-      return res.status(400).json({ message: 'A created invoice cannot be deleted.' });
+    if (doc.invoiceNumber || doc.creditNoteNumber) {
+      return res.status(400).json({ message: 'A created invoice or credit note cannot be deleted.' });
     }
 
     const filePath = storedFilePath(doc);

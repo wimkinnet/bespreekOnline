@@ -155,7 +155,7 @@ export default function Dashboard() {
   const nonBillableDays = loggedDays(thisMonth.filter((e) => e.billable === false));
 
   const today = new Intl.DateTimeFormat('en-CA').format(new Date());
-  const unpaid = created.filter((i) => !i.paidAt);
+  const unpaid = created.filter((i) => i.outstanding);
   const overdue = unpaid.filter((i) => today > String(i.dueDate).slice(0, 10));
   const sum = (list, field) => list.reduce((s, i) => s + i[field], 0);
 
